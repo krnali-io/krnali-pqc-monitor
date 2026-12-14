@@ -1,0 +1,7 @@
+apiVersion: v2
+name: krnali-pqc-monitor
+version: 0.1.0
+appVersion: "0.1.0"
+description: Scheduled, authenticated TLS key exchange checks for Kubernetes
+type: application
+kubeVersion: ">=1.27.0-0"

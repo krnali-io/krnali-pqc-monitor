@@ -1,0 +1,96 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "pqc.name" . }}
+  labels:
+    {{- include "pqc.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.schedule | quote }}
+  timeZone: Etc/UTC
+  suspend: {{ .Values.suspend }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 240
+      template:
+        metadata:
+          labels:
+            {{- include "pqc.labels" . | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- range . }}
+            - name: {{ . | quote }}
+            {{- end }}
+          {{- end }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            fsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: monitor
+              image: {{ required "Set image to a trusted monitor build" .Values.image | quote }}
+              imagePullPolicy: {{ .Values.imagePullPolicy }}
+              args:
+                - -config=/etc/pqc/targets.json
+                - -timeout={{ .Values.timeoutSeconds }}s
+                {{- if .Values.evidenceConfigMap }}
+                - -evidence-file=/etc/pqc-evidence/evidence.json
+                {{- end }}
+                {{- if .Values.targetCAConfigMap }}
+                - -target-ca-file=/etc/target-ca/ca.crt
+                {{- end }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 20m
+                  memory: 32Mi
+                limits:
+                  cpu: 500m
+                  memory: 128Mi
+              volumeMounts:
+                - name: targets
+                  mountPath: /etc/pqc
+                  readOnly: true
+                {{- if .Values.evidenceConfigMap }}
+                - name: evidence
+                  mountPath: /etc/pqc-evidence
+                  readOnly: true
+                {{- end }}
+                {{- if .Values.targetCAConfigMap }}
+                - name: target-ca
+                  mountPath: /etc/target-ca
+                  readOnly: true
+                {{- end }}
+          volumes:
+            - name: targets
+              configMap:
+                name: {{ include "pqc.name" . }}-targets
+            {{- if .Values.evidenceConfigMap }}
+            - name: evidence
+              configMap:
+                name: {{ .Values.evidenceConfigMap | quote }}
+                items:
+                  - {key: evidence.json, path: evidence.json}
+            {{- end }}
+            {{- if .Values.targetCAConfigMap }}
+            - name: target-ca
+              configMap:
+                name: {{ .Values.targetCAConfigMap | quote }}
+                items:
+                  - {key: ca.crt, path: ca.crt}
+            {{- end }}

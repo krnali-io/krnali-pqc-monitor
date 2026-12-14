@@ -1,0 +1,17 @@
+/bin/
+/dist/
+*.tgz
+*.pem
+*.key
+*.crt
+*.kubeconfig
+*.local.*
+.env*
+/targets.json
+/values.yaml
+.DS_Store
+/krnali-pqc-monitor
+/evidence.json
+/kubeconfig
+/secret*.yaml
+*.tgz.*

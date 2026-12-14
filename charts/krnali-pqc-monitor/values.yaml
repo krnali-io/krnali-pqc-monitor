@@ -1,0 +1,22 @@
+# Set both image and targets explicitly. No public image is assumed.
+image: ""
+imagePullPolicy: IfNotPresent
+imagePullSecrets: []
+targets: []
+# - name: orders
+#   host: orders.apps.svc.cluster.local
+#   port: 443
+schedule: "17 */6 * * *"
+suspend: false
+timeoutSeconds: 8
+
+# Existing ConfigMaps containing ca.crt replace system roots for all targets.
+targetCAConfigMap: ""
+# Optional namespaced policy. Permit DNS, your targets
+# using network-specific rules. Enabling this with [] denies all egress.
+networkPolicy:
+  enabled: false
+  egress: []
+
+# Optional owner-maintained coverage, key evidence.json. No key material.
+evidenceConfigMap: ""

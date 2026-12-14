@@ -1,0 +1,5 @@
+{
+  "targets": [
+    {"name": "orders", "host": "orders.apps.svc.cluster.local", "port": 443}
+  ]
+}

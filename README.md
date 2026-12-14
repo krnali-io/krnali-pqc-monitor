@@ -1,0 +1,101 @@
+# Krnali PQC Monitor
+
+Which key exchange did a service actually use? Run a scheduled TLS handshake from Kubernetes and collect one JSON snapshot per job. The monitor needs no account, database, or Kubernetes API access. Use your own log and alerting system to track changes over time.
+
+The probe checks **only the DNS names and ports you list**. It verifies the certificate and reads the negotiated group. It sends no application data to the test targets and never changes their settings.
+
+| Outcome | What the probe saw | What to do |
+| --- | --- | --- |
+| `hybrid` | TLS 1.3 agreed on a classical group paired with ML-KEM | Keep checking this path for regressions. |
+| `classical` | A verified handshake chose X25519 or a supported NIST elliptic curve alone | Check the load balancer, gateway or server that terminates TLS. Retest after updating its policy or software. |
+| `unknown` | The probe could not verify the connection or identify the group | Check DNS, reachability, certificate names, trust roots and the service protocol. |
+
+A successful probe describes one connection from one client and network location. Different clients, replicas and gateways can choose different groups. A green check cannot establish what an app, a VPN or a backup uses. It says nothing about certificate signatures, encryption at rest or later hops. This tool performs no traffic interception, endpoint discovery, QUIC, STARTTLS or mutual TLS tests.
+
+## Try it locally
+
+Use Go 1.26 or later on Linux or macOS. The monitor uses the standard library. Run these commands from the repository root.
+
+```sh
+make build
+cp examples/targets.json targets.json
+# Edit targets.json to list only services you are authorised to check.
+./bin/krnali-pqc-monitor -config targets.json
+```
+
+A sample observation from a test service looks like this, with identifiers and timestamps omitted.
+
+```json
+{"name":"orders","outcome":"hybrid","tls":"TLS 1.3","group":"X25519MLKEM768"}
+```
+
+Each snapshot includes a run ID, timestamps, status, observations and any operator inventory. Exit code 0 means the survey completed, including classical observations. Exit code 1 means incomplete observations or an output error. Exit code 2 means invalid configuration or unreadable inputs. **Alert on classical observations as well as failed and missing jobs.** Kubernetes job success alone cannot tell you if every endpoint negotiated a hybrid group.
+
+Use 1–32 unique names and DNS host/port pairs per release. Each name is a lowercase DNS label. The host sets the TLS server name. Four workers run at most one handshake per target with an eight-second timeout by default. See `-help` for the CLI flags. For a private CA, `-target-ca-file roots.pem` replaces the system roots on this channel. Include all required public and private roots in the bundle.
+
+## Run on Kubernetes
+
+**To run a self-contained demonstration**, install Go, Docker, kind, kubectl, Helm, Bash and OpenSSL 3. Run `make smoke`. It builds the images, creates a disposable kind cluster with its own kubeconfig, and checks two local TLS endpoints. It verifies that the monitor distinguishes classical from hybrid key exchange, then removes the cluster. Set `KIND_NODE_IMAGE` to choose a kind node image.
+
+**To install in your own cluster**, use Kubernetes 1.27 or newer with Linux nodes and Helm. Review the current kubectl context. Build for the node architecture and make the image available to the nodes. No prebuilt public image is assumed.
+
+```sh
+kubectl config current-context
+make image
+# For an existing local kind cluster, load the image on its nodes.
+kind load docker-image krnali-pqc-monitor:dev --name YOUR_CLUSTER
+cp examples/standalone.yaml values.yaml
+```
+
+Edit `values.yaml` before installing. The example uses a locally loaded image with pull policy `Never`. For a registry, use your own trusted image with an immutable digest, change the pull policy to `IfNotPresent`, and set `imagePullSecrets` if required. Set `targetCAConfigMap` to an existing ConfigMap with key `ca.crt` for a custom trust bundle.
+
+```sh
+helm upgrade --install pqc ./charts/krnali-pqc-monitor \
+  --namespace pqc --create-namespace -f values.yaml
+job="pqc-check-$(date +%s)"
+kubectl -n pqc create job --from=cronjob/pqc "$job"
+kubectl -n pqc logs -f "job/$job" --pod-running-timeout=90s
+```
+
+The default schedule is 00:17, 06:17, 12:17 and 18:17 UTC. Use a release name up to 52 characters. The CronJob forbids overlapping scheduled runs. Avoid creating manual jobs during a scheduled run. Jobs stop after 240 seconds and keep two successful and three failed job histories. Forward stdout to your log system for longer retention.
+
+See the [chart defaults](charts/krnali-pqc-monitor/values.yaml) for configuration options. No role bindings or service account token are required. The container runs as UID/GID 65532 with a read-only root and all capabilities dropped. Review [network and credential security](SECURITY.md) before installation.
+
+To pause the schedule, set `suspend: true` in your values and reapply. Use `helm uninstall pqc -n pqc` to remove chart resources. Operator-provided ConfigMaps remain in the namespace.
+
+## Optional evidence for other layers
+
+For an app, VPN, SSH exchange, signing scheme, backup or provider, an operator can supply dated evidence separately. The monitor checks its format and age. The operator is responsible for verifying the claim.
+
+Edit a copy of [examples/evidence.json](examples/evidence.json). The example is deliberately dated. Use `-evidence-file evidence.json` locally or mount it through a ConfigMap with key `evidence.json` and set `evidenceConfigMap` to its name. Update the record when you obtain new evidence. Keep credentials and key material out of these records.
+
+| Field | Accepted values |
+| --- | --- |
+| `kind` | `vpn`, `app`, `ssh`, `signing`, `backup`, `provider` |
+| `name` | Stable lowercase DNS label up to 32 characters, unique within the kind |
+| `version`, `owner`, `reference` | 1–24 characters each, starting with a letter or digit, using letters, digits, dot, dash or underscore |
+| `observedAt`, `reviewBy` | RFC 3339 timestamps, with the review due within 31 days after observation |
+| `status` | `verified`, `classical`, `unsupported`, `supported` or `unknown` |
+
+Up to 16 records are accepted. A provider advertising support is `supported` until someone checks actual use. Supported-only, unknown, future-dated and stale records make the run degraded. The snapshot preserves classical and unsupported inventory statuses separately from the TLS measurements. Each job is stateless. Compare snapshots in your own log system to detect changes.
+
+## Example alert filter
+
+To list any observed TLS outcome other than hybrid, pipe the JSON snapshot through [jq](https://jqlang.org/).
+
+```sh
+kubectl -n pqc logs "job/$job" | jq -r '
+  .observations[]
+  | select(.outcome != "hybrid")
+  | [.name, .outcome, (.group // .reason)] | @tsv'
+```
+
+Check for failed or missing jobs as a separate alert. An empty log alone cannot prove successful coverage.
+
+## Development and scope
+
+Run `make test` for formatting, vet, race tests and Helm validation. Run `make chart` to package the chart under `dist/`. CI tests and builds without publishing or deploying. Use synthetic targets and credentials for contributions.
+
+The probe explicitly offers X25519MLKEM768, SecP256r1MLKEM768 and SecP384r1MLKEM1024 alongside classical groups. See the [Go TLS implementation](https://pkg.go.dev/crypto/tls#ConnectionState), [Go 1.26 release notes](https://go.dev/doc/go1.26#crypto/tls), [NIST ML-KEM standard](https://csrc.nist.gov/pubs/fips/203/final) and [NIST migration guidance](https://www.nist.gov/pqc). This is an inventory and monitoring tool. It does not certify compliance or predict whether an attack will succeed.
+
+Licensed under [Apache 2.0](LICENSE).

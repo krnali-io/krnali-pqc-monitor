@@ -1,0 +1,7 @@
+# A locally loaded image and example service. Substitute your own approved endpoint.
+image: krnali-pqc-monitor:dev
+imagePullPolicy: Never
+targets:
+  - name: orders
+    host: orders.apps.svc.cluster.local
+    port: 443

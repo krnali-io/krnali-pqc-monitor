@@ -1,0 +1,17 @@
+{{- if not .Values.targets }}{{ fail "Provide an explicit list of authorised TLS targets" }}{{ end -}}
+{{- $addresses := dict -}}
+{{- $names := dict -}}
+{{- range .Values.targets -}}
+  {{- $address := printf "%s:%v" .host .port -}}
+  {{- if or (hasKey $names .name) (hasKey $addresses $address) }}{{ fail "Duplicate target name or endpoint" }}{{ end -}}
+  {{- $_ := set $names .name true -}}
+  {{- $_ := set $addresses $address true -}}
+{{- end -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "pqc.name" . }}-targets
+  labels:
+    {{- include "pqc.labels" . | nindent 4 }}
+data:
+  targets.json: {{ dict "targets" .Values.targets | mustToJson | quote }}
