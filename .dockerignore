@@ -4,3 +4,5 @@
 !cmd/krnali-pqc-monitor/
 !cmd/krnali-pqc-monitor/*.go
 **/*_test.go
+
+cmd/krnali-pqc-local/

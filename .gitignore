@@ -15,3 +15,7 @@
 /kubeconfig
 /secret*.yaml
 *.tgz.*
+
+# Local monitor captures
+*.ndjson
+*.jsonl

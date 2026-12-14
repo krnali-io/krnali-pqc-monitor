@@ -6,7 +6,7 @@ Which key exchange did a service actually use? Run a scheduled TLS handshake fro
 
 The probe checks **only the DNS names and ports you list**. It verifies the certificate and reads the negotiated group. It sends no application data to the test targets and never changes their settings.
 
-[See the demo](#example-output) · [Run locally](#try-it-locally) · [Install on Kubernetes](#run-on-kubernetes) · [Helm chart](charts/krnali-pqc-monitor)
+[Laptop and browser](#laptop-and-browser) · [See the demo](#example-output) · [Run locally](#try-it-locally) · [Install on Kubernetes](#run-on-kubernetes) · [Helm chart](charts/krnali-pqc-monitor)
 
 | Outcome | What the probe saw | What to do |
 | --- | --- | --- |
@@ -15,6 +15,49 @@ The probe checks **only the DNS names and ports you list**. It verifies the cert
 | `unknown` | The probe could not verify the connection or identify the group | Check DNS, reachability, certificate names, trust roots and the service protocol. |
 
 A successful probe describes one connection from one client and network location. Different clients, replicas and gateways can choose different groups. A green check cannot establish what an app, a VPN or a backup uses. It says nothing about certificate signatures, encryption at rest or later hops. This tool performs no traffic interception, endpoint discovery, QUIC, STARTTLS or mutual TLS tests.
+
+## Laptop and browser
+
+The optional desktop companion runs in your terminal on macOS or Linux. Run the commands from the repository root with Go 1.26 or later and Make installed. No Docker, Kubernetes or administrator access is required. The chart and container image exclude this companion.
+
+| Command | What it shows |
+| --- | --- |
+| `make processes` | One snapshot of all processes visible to your account, including processes without sockets |
+| `make laptop` | A new table of processes with visible TCP or UDP sockets every five seconds |
+| `make browser` | Live network responses and connection IDs in a separate temporary Chrome or Chromium window |
+
+### Watch laptop activity
+
+Run `make laptop` and press **Ctrl+C** to stop. The companion uses `ps` and `lsof`. Install `lsof` if missing on Linux. TCP and UDP are socket counts. PEERS counts sockets with a remote endpoint and LISTEN counts TCP listeners. The OS may hide other users' sockets. Processes or connections can come and go between snapshots.
+
+**A socket does not tell you which encryption an app used.** The inventory marks key exchange as `unknown`, including for connections to port 443. It never makes a new connection to the addresses it sees. The JSON view includes all visible processes, per-socket ports, state and peer scope. It omits command arguments and raw addresses.
+
+```sh
+make local
+./bin/krnali-pqc-local laptop -json -interval 5s
+```
+
+Omit `-interval` for one snapshot. For a live table including idle processes, run `./bin/krnali-pqc-local laptop -all -interval 5s`.
+
+### Watch individual browser connections
+
+1. Run `make browser`. Wait for **Browse now** in the terminal.
+2. Open a test site in the new browser window. Use a second terminal if you also want the laptop monitor running.
+3. Look at CONNECTION, GROUP and RESULT. A repeated connection ID with `reused` means several responses shared one connection. It does not represent a new handshake for each request.
+4. Press **Ctrl+C** in the terminal to close the temporary browser and remove its profile.
+
+The companion reads [Chrome DevTools Network events](https://github.com/ChromeDevTools/devtools-protocol/blob/master/pdl/domains/Network.pdl) over a private pipe. There is no listening debugging port. It never attaches to an existing profile. The regular browser, Safari, Firefox and other apps remain outside this view. Only observed page responses and redirects appear. Cached responses and service worker responses are skipped. Failed requests, some frames, workers, background activity and traffic before attachment may be missing.
+
+Chrome must report a secure response, connection ID, recognised protocol and negotiated group for a hybrid or classical result. Missing evidence stays `unknown`. Browser observations are separate from active endpoint probes.
+
+The default output uses a fresh set of site aliases each run. After `make local`, choose either command below to opt into hostnames or stream JSON with aliases.
+
+```sh
+./bin/krnali-pqc-local browser -show-hosts
+./bin/krnali-pqc-local browser -json
+```
+
+Use test sites only. Avoid account logins and downloads. See [desktop privacy](SECURITY.md#desktop-privacy) before sharing results. Output goes to the terminal. Neither command installs a background service or keeps a history across runs.
 
 ## Example output
 
@@ -129,7 +172,7 @@ Check for failed or missing jobs as a separate alert. An empty log alone cannot 
 
 ## Development and scope
 
-Run `make test` for formatting, vet, race tests and Helm validation. Run `make chart` to package the chart under `dist/`. CI tests and builds without publishing or deploying. Use synthetic targets and credentials for contributions.
+Run `make test` for formatting, vet, race tests and Helm validation. Run `make test-browser` for an optional headless Chrome test against two local HTTPS fixtures. Run `make chart` to package the chart under `dist/`. CI tests and builds without publishing or deploying. Use synthetic targets and credentials for contributions.
 
 The probe explicitly offers X25519MLKEM768, SecP256r1MLKEM768 and SecP384r1MLKEM1024 alongside classical groups. See the [Go TLS implementation](https://pkg.go.dev/crypto/tls#ConnectionState), [Go 1.26 release notes](https://go.dev/doc/go1.26#crypto/tls), [NIST ML-KEM standard](https://csrc.nist.gov/pubs/fips/203/final) and [NIST migration guidance](https://www.nist.gov/pqc). This is an inventory and monitoring tool. It does not certify compliance or predict whether an attack will succeed.
 
