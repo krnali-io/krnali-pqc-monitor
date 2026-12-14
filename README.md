@@ -1,8 +1,12 @@
 # Krnali PQC Monitor
 
+![Krnali labs overview of the PQC Monitor, its six-hour Kubernetes schedule and the two key exchanges measured in the demo](assets/pqc-monitor-terminal.png)
+
 Which key exchange did a service actually use? Run a scheduled TLS handshake from Kubernetes and collect one JSON snapshot per job. The monitor needs no account, database, or Kubernetes API access. Use your own log and alerting system to track changes over time.
 
 The probe checks **only the DNS names and ports you list**. It verifies the certificate and reads the negotiated group. It sends no application data to the test targets and never changes their settings.
+
+[See the demo](#example-output) · [Run locally](#try-it-locally) · [Install on Kubernetes](#run-on-kubernetes) · [Helm chart](charts/krnali-pqc-monitor)
 
 | Outcome | What the probe saw | What to do |
 | --- | --- | --- |
@@ -11,6 +15,43 @@ The probe checks **only the DNS names and ports you list**. It verifies the cert
 | `unknown` | The probe could not verify the connection or identify the group | Check DNS, reachability, certificate names, trust roots and the service protocol. |
 
 A successful probe describes one connection from one client and network location. Different clients, replicas and gateways can choose different groups. A green check cannot establish what an app, a VPN or a backup uses. It says nothing about certificate signatures, encryption at rest or later hops. This tool performs no traffic interception, endpoint discovery, QUIC, STARTTLS or mutual TLS tests.
+
+## Example output
+
+Both services in our Kubernetes demo negotiated **TLS 1.3**. Only `modern` negotiated a hybrid key exchange. The `group` field tells you the difference.
+
+![Terminal summary showing demo with classical X25519 and modern with hybrid X25519MLKEM768. One hybrid, one classical and zero unknown.](docs/screenshots/summary.png)
+
+The monitor writes JSON. To reproduce this colour summary without a cluster, run the included [jq filter](examples/summary.jq) on the [saved demo snapshot](examples/demo.json). Run this command from the repository root.
+
+```sh
+jq -r -f examples/summary.jq examples/demo.json
+```
+
+<details>
+<summary>View the same results as a plain table and a JSON excerpt</summary>
+
+### Plain table
+
+![Table comparing the target, TLS version, negotiated group and outcome for both services](docs/screenshots/table.png)
+
+```bash
+jq -r '["TARGET","TLS","KEY EXCHANGE","RESULT"],
+  (.observations[] | [.name,.tls,(.group // .reason),.outcome]) | @tsv' \
+  examples/demo.json | column -t -s $'\t'
+```
+
+### JSON excerpt
+
+![Two JSON observations with the name, TLS version, group and outcome fields](docs/screenshots/json.png)
+
+```sh
+jq -C '.observations | map({name, tls, group, outcome})' examples/demo.json
+```
+
+The complete snapshot also includes run and endpoint IDs, timestamps and the survey status.
+
+</details>
 
 ## Try it locally
 
@@ -21,12 +62,6 @@ make build
 cp examples/targets.json targets.json
 # Edit targets.json to list only services you are authorised to check.
 ./bin/krnali-pqc-monitor -config targets.json
-```
-
-A sample observation from a test service looks like this, with identifiers and timestamps omitted.
-
-```json
-{"name":"orders","outcome":"hybrid","tls":"TLS 1.3","group":"X25519MLKEM768"}
 ```
 
 Each snapshot includes a run ID, timestamps, status, observations and any operator inventory. Exit code 0 means the survey completed, including classical observations. Exit code 1 means incomplete observations or an output error. Exit code 2 means invalid configuration or unreadable inputs. **Alert on classical observations as well as failed and missing jobs.** Kubernetes job success alone cannot tell you if every endpoint negotiated a hybrid group.

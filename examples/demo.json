@@ -1,0 +1,24 @@
+{
+  "runId": "tls-WN2KCWHTONML2N3ZTVVI3LMA54",
+  "startedAt": "2026-12-14T15:52:15.564407091Z",
+  "finishedAt": "2026-12-14T15:52:15.566871049Z",
+  "status": "completed",
+  "observations": [
+    {
+      "name": "demo",
+      "id": "tls-005f9b8720b0690d35ffbbaf53a644eee1f6dceb9e96ac70836d98ab9f360994",
+      "observedAt": "2026-12-14T15:52:15.566677633Z",
+      "outcome": "classical",
+      "tls": "TLS 1.3",
+      "group": "X25519"
+    },
+    {
+      "name": "modern",
+      "id": "tls-ec7b2e7539c514cb97f94d44a7e6aa04fbdf7706d2577fc1fd47e6bb55f677c2",
+      "observedAt": "2026-12-14T15:52:15.566863966Z",
+      "outcome": "hybrid",
+      "tls": "TLS 1.3",
+      "group": "X25519MLKEM768"
+    }
+  ]
+}
